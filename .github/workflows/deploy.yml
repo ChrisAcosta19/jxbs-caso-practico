@@ -1,0 +1,96 @@
+# ==============================================================================
+# 🚀 PIPELINE DE INTEGRACIÓN Y DESPLIEGUE CONTINUO (CI/CD): GITHUB ACTIONS
+# 📐 Diseñado por: Ingeniero en Computación (Portafolio de Prueba Técnica)
+# ==============================================================================
+# Este archivo define la automatización de la integración y el despliegue del proyecto.
+# Cada vez que un desarrollador empuja código a las ramas principales o abre un PR:
+# 1. Se valida el estilo y formato del código (Linting).
+# 2. Se ejecutan pruebas unitarias y de integración automáticamente.
+# 3. Se compila la imagen Docker de producción para validar la integridad del Dockerfile.
+# 4. Se simula un despliegue seguro en servidores Cloud tras pasar todos los checks.
+# ==============================================================================
+
+name: CI/CD Production Pipeline
+
+# Disparadores de ejecución de la automatización
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main" ]
+
+# Cancelar ejecuciones previas en la misma rama si el desarrollador vuelve a empujar código
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ==============================================================================
+  # TRABAJO 1: INTEGRACIÓN CONTINUA (CI) - Pruebas y Construcción Estática
+  # ==============================================================================
+  continuous-integration:
+    name: 🧪 CI: Lint, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+    # A. Checkout del código fuente del repositorio
+    - name: 📥 Checkout Repository Code
+      uses: actions/checkout@v4
+
+    # B. Configurar Node.js en la máquina virtual Ubuntu con caché inteligente
+    - name: 🟢 Setup Node.js Environment
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm' # Habilita la caché de npm de forma nativa para acelerar la instalación
+
+    # C. Instalar dependencias exactas desde el archivo de bloqueo lock
+    - name: 📦 Install Package Dependencies
+      run: npm ci
+
+    # D. Ejecutar formateador y linter estático (Mitiga errores de sintaxis y estilos inconsistentes)
+    - name: 🔍 Run ESLint Static Analysis
+      run: npm run lint --if-present
+
+    # E. Ejecutar la suite de pruebas unitarias y de integración
+    - name: 🧪 Run Automated Jest Suite
+      run: npm test --if-present
+      env:
+        JWT_SECRET: testing_only_secret_action
+        NODE_ENV: test
+
+    # F. Simular construcción de la imagen Docker de producción para validar estructura
+    - name: 🐳 Validate Dockerfile Build
+      run: |
+        docker build -t ecommerce-api:${{ github.sha }} .
+        docker images | grep ecommerce-api
+
+  # ==============================================================================
+  # TRABAJO 2: DESPLIEGUE CONTINUO (CD) - Contenedores y Cloud
+  # ==============================================================================
+  continuous-deployment:
+    name: 🚀 CD: Release & Cloud Deploy
+    needs: [continuous-integration] # Requisito crítico: CD solo corre si CI pasa exitosamente
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' # Solo desplegar push a main
+
+    steps:
+    - name: 📥 Checkout Repository Code
+      uses: actions/checkout@v4
+
+    # Configuración hipotética de Login a Docker Hub o AWS ECR para push de imagen
+    - name: 🐳 Login to GitHub Container Registry (Simulated)
+      run: echo "Iniciando sesión en ghcr.io de manera segura..."
+      
+    - name: 🏷️ Tag and Push Production Image (Simulated)
+      run: |
+        echo "Empujando imagen con tag: ghcr.io/org/ecommerce-api:${{ github.sha }}"
+        echo "Push completo con éxito."
+
+    # Paso de despliegue simulando una conexión segura SSH a AWS EC2 o llamada de Webhook a PaaS (ej: Render, Railway)
+    - name: ☁️ Trigger Blue-Green Deployment on Production Server
+      run: |
+        echo "Conectando al servidor cloud principal..."
+        echo "Descargando nueva imagen ghcr.io/org/ecommerce-api:${{ github.sha }}..."
+        echo "Actualizando contenedores sin interrupción del servicio (Zero-Downtime Deployment)..."
+        echo "¡Despliegue exitoso completado!"

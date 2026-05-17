@@ -1,0 +1,98 @@
+# ==============================================================================
+# 🐳 ORQUESTACIÓN DE ENTORNO LOCAL: DOCKER COMPOSE
+# 📐 Diseñado por: Ingeniero en Computación (Portafolio de Prueba Técnica)
+# ==============================================================================
+# Esta configuración de Docker Compose orquesta los tres servicios de software
+# indispensables para arrancar el entorno local de desarrollo con un solo comando:
+# 1. Contenedor de la API (Node.js/Express)
+# 2. Motor de Base de Datos Transaccional (PostgreSQL 15)
+# 3. Capa de Datos en memoria / Caché (Redis 7)
+# ==============================================================================
+
+services:
+  # 🟢 SERVICIO: API Express (Node.js/Express App)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ecom_app_backend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_URL=postgres://postgres:secure_db_pass_2026@postgres:5432/ecommerce_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=super_secret_session_token_key_for_testing_purposes
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
+    volumes:
+      # Sincronización bidireccional en caliente para refresco instantáneo de cambios en desarrollo
+      - .:/app
+      # Evita que el volumen sobrescriba los módulos de Node compilados dentro del contenedor alpine
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy # Asegura que la DB física esté completamente en pie antes de iniciar
+      redis:
+        condition: service_healthy # Asegura que Redis esté listo para aceptar sockets
+    networks:
+      - ecom_network
+
+  # 🐘 SERVICIO: PostgreSQL (Base de datos principal)
+  postgres:
+    image: postgres:15-alpine
+    container_name: ecom_postgres_db
+    restart: always
+    ports:
+      - "5432:5432" # Expuesto para administración local (ej. con DBeaver o pgAdmin)
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=secure_db_pass_2026
+      - POSTGRES_DB=ecommerce_db
+    volumes:
+      # Persistencia de datos física en el host para evitar pérdida de registros al apagar contenedores
+      - postgres_data:/var/lib/postgresql/data
+      # Inyección automática del esquema DDl al inicializar el contenedor por primera vez
+      - ./database-schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      # Comando de validación interno de PostgreSQL
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ecommerce_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ecom_network
+
+  # ⚡ SERVICIO: Redis (Caché en memoria)
+  redis:
+    image: redis:7-alpine
+    container_name: ecom_redis_cache
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --requirepass "" # Deshabilitar password solo para entorno local rápido
+    healthcheck:
+      # Valida que el clúster de Redis responda con PONG
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - ecom_network
+
+# 🗄️ DECLARACIÓN DE VOLÚMENES PERSISTENTES
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# 🌐 RED INTERNA PRIVADA DE COMUNICACIÓN
+networks:
+  ecom_network:
+    driver: bridge
